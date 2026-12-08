@@ -27,7 +27,7 @@ From the repository root, use Python 3.12:
 cd backend
 python3 -m venv .venv-qa
 source .venv-qa/bin/activate
-python -m pip install -r requirements-qa.txt
+python -m pip install -r requirements.txt pytest-cov==7.1.0 ruff==0.17.6 mypy==2.4.1
 python -m pytest -q
 ```
 
@@ -54,3 +54,15 @@ Expect `docker compose ps` to show the SmartCare service running and the health 
 Open http://127.0.0.1:8000 in a browser. The SmartCare homepage should load.
 
 For the recorded browser results, see [the manual MVP checklist](docs/manual-tests-mvp.md).
+
+## Final release documentation
+
+This release candidate was prepared from [Milestone 4](https://github.com/L-oha/smartcare/tree/m4).
+Public HTTPS deployment, the remote verification run and final tag are pending. The local release passed 35 automated tests and 83.75% branch coverage.
+
+- [Requirements and delivery status](docs/requirements.md)
+- [System design](docs/design.md)
+- [Scheduling assistant](docs/ai-feature.md)
+- [Testing and traceability](docs/testing.md)
+- [Deployment and rollback](docs/deployment.md)
+- [User guide](docs/user-guide.md)

@@ -1,0 +1,81 @@
+name: Verify and deploy SmartCare
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: smartcare-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt pytest-cov==7.1.0 ruff==0.17.6 mypy==2.4.1 playwright==1.58.0
+      - working-directory: backend
+        run: |
+          python -m ruff check .
+          python -m mypy
+          python -m pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=json
+          python ../scripts/check_branch_coverage.py coverage.json
+      - run: python -m playwright install --with-deps chromium
+      - run: docker build --build-arg APP_REVISION="$GITHUB_SHA" -t "smartcare:$GITHUB_SHA" .
+      - name: Verify the same image that will ship
+        run: |
+          export APP_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          docker run --detach --name smartcare -e APP_SECRET -p 127.0.0.1:8000:8000 "smartcare:$GITHUB_SHA"
+          curl --fail --retry 15 --retry-connrefused http://127.0.0.1:8000/api/health
+          python scripts/smoke.py http://127.0.0.1:8000 --revision "$GITHUB_SHA"
+          python scripts/browser_demo.py http://127.0.0.1:8000
+      - name: Publish verified image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker tag "smartcare:$GITHUB_SHA" "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Deploy exact digest and smoke-test public HTTPS
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KAMATERA_HOST: ${{ vars.KAMATERA_HOST }}
+          KAMATERA_USER: ${{ vars.KAMATERA_USER }}
+          KAMATERA_SSH_KEY: ${{ secrets.KAMATERA_SSH_KEY }}
+          KAMATERA_KNOWN_HOSTS: ${{ secrets.KAMATERA_KNOWN_HOSTS }}
+          SMARTCARE_LIVE_URL: ${{ vars.SMARTCARE_LIVE_URL }}
+          IMAGE: ${{ steps.image.outputs.digest }}
+        run: |
+          : "${KAMATERA_HOST:?Set KAMATERA_HOST}" "${KAMATERA_USER:?Set KAMATERA_USER}"
+          : "${SMARTCARE_LIVE_URL:?Set SMARTCARE_LIVE_URL}"
+          : "${KAMATERA_SSH_KEY:?Set KAMATERA_SSH_KEY}" "${KAMATERA_KNOWN_HOSTS:?Set KAMATERA_KNOWN_HOSTS}"
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]
+          [[ "$SMARTCARE_LIVE_URL" == https://* ]]
+          umask 077
+          auth_dir="$(mktemp -d)"
+          trap 'rm -rf "$auth_dir"' EXIT
+          printf '%s\n' "$KAMATERA_SSH_KEY" > "$auth_dir/key"
+          printf '%s\n' "$KAMATERA_KNOWN_HOSTS" > "$auth_dir/known_hosts"
+          ssh -i "$auth_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$auth_dir/known_hosts" \
+            -o ConnectTimeout=10 -- "$KAMATERA_USER@$KAMATERA_HOST" \
+            bash -s -- "$IMAGE" "$GITHUB_SHA" < scripts/deploy_kamatera.sh
+          python scripts/smoke.py "$SMARTCARE_LIVE_URL" --revision "$GITHUB_SHA"
+      - if: failure()
+        run: docker logs smartcare
