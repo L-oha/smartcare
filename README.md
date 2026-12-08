@@ -57,8 +57,13 @@ For the recorded browser results, see [the manual MVP checklist](docs/manual-tes
 
 ## Final release documentation
 
-This release candidate was prepared from [Milestone 4](https://github.com/L-oha/smartcare/tree/m4).
-Public HTTPS deployment, the remote verification run and final tag are pending. The local release passed 35 automated tests and 83.75% branch coverage.
+SmartCare is deployed on Kamatera. Open the [live app](https://103.54.57.163/)
+or check the [API health endpoint](https://103.54.57.163/api/health).
+
+The [Milestone 6 tag](https://github.com/L-oha/smartcare/tree/m6) points to deployed
+commit `f4acf49`. The [GitHub Actions run](https://github.com/L-oha/smartcare/actions/runs/47983446141)
+verified the image, deployed it, and smoke-tested the public HTTPS endpoint.
+Local verification passed 35 automated tests and reached 83.75% branch coverage.
 
 - [Requirements and delivery status](docs/requirements.md)
 - [System design](docs/design.md)
