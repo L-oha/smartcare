@@ -37,7 +37,7 @@ jobs:
         run: |
           export APP_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
           docker run --detach --name smartcare -e APP_SECRET -p 127.0.0.1:8000:8000 "smartcare:$GITHUB_SHA"
-          curl --fail --retry 15 --retry-connrefused http://127.0.0.1:8000/api/health
+          curl -fsS --retry 15 --retry-connrefused --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:8000/api/health
           python scripts/smoke.py http://127.0.0.1:8000 --revision "$GITHUB_SHA"
           python scripts/browser_demo.py http://127.0.0.1:8000
       - name: Publish verified image
